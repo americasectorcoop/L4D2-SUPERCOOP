@@ -2789,6 +2789,30 @@ public void Fire(float position[3])
 // 	return Plugin_Stop;
 // }
 
+// Lookup tables instead of "switch": the SourcePawn JIT writes the jump table of a
+// large switch without checking its buffer, and inside a function as big as
+// onEventUpgradePackUsed that corrupted the heap and crashed the server
+// ("realloc(): invalid next size") when the first ammo box was opened.
+static const int g_iBingoPoints[] = { -10, 20, -15, 25, -5, -30, 40, -50, 100, -55, 60, -65, 70, -75, 80, -85, 18, -35, 90, -95, 22, -45 };
+
+static const char g_sNextBoxes[][] = {
+  "firebox", "vomitbox", "expiredbox", "laserbox", "medbox", "tankbox", "witchbox", "panicbox",
+  "freezebox", "bloodbox", "hardbox", "healbox", "tankbox", "explosionbox", "multiplebox", "bingobox",
+  "firebox", "vomitbox", "realismbox", "medbox", "laserbox", "witchbox", "panicbox", "freezebox",
+  "bridebox", "healbox", "bossbox", "multiplebox", "barrelbox", "lifebox", "bingobox", "meteorbox"
+};
+
+void PickNextBox(char[] box, int maxlen)
+{
+  strcopy(box, maxlen, g_sNextBoxes[GetRandomInt(0, sizeof(g_sNextBoxes) - 1)]);
+
+  // Boxes that may be unavailable right now, with their replacement.
+  if (StrEqual(box, "bloodbox") && l4d2_ammochance_bloodbox.IntValue <= 0)strcopy(box, maxlen, "firebox");
+  else if (StrEqual(box, "hardbox") && g_iHardLevel >= 3)strcopy(box, maxlen, "bridebox");
+  else if (StrEqual(box, "realismbox") && l4d2_ammochance_realismbox.IntValue <= 0)strcopy(box, maxlen, "meteorbox");
+  else if (StrEqual(box, "bossbox") && l4d2_ammochance_bossbox.IntValue <= 0)strcopy(box, maxlen, "panicbox");
+}
+
 public Action onEventUpgradePackUsed(Event event, const char[] name, bool dontBroadcast) {
   int client = GetClientOfUserId(event.GetInt("userid"));
   int upgradeid = event.GetInt("upgradeid");
@@ -3525,32 +3549,7 @@ public Action onEventUpgradePackUsed(Event event, const char[] name, bool dontBr
     current_ammobox = "random";
     EmitSoundToAll(POINTS_SOUND);
     
-    int x = 50;
-    switch (GetRandomInt(1, 22))
-    {
-      case 1: x = -10;
-      case 2: x = 20;
-      case 3: x = -15;
-      case 4: x = 25;
-      case 5: x = -5;
-      case 6: x = -30;
-      case 7: x = 40;
-      case 8: x = -50;
-      case 9: x = 100;
-      case 10: x = -55;
-      case 11: x = 60;
-      case 12: x = -65;
-      case 13: x = 70;
-      case 14: x = -75;
-      case 15: x = 80;
-      case 16: x = -85;
-      case 17: x = 18;
-      case 18: x = -35;
-      case 19: x = 90;
-      case 20: x = -95;
-      case 21: x = 22;
-      case 22: x = -45;
-    }
+    int x = g_iBingoPoints[GetRandomInt(0, sizeof(g_iBingoPoints) - 1)];
     // if (x > 0)
     // {
     // 	CPrintToChatAll("%t\x05 %d %t", "[Bingobox] %N got", client, x, "points");
@@ -3677,60 +3676,7 @@ public Action onEventUpgradePackUsed(Event event, const char[] name, bool dontBr
   }
   else if (StrEqual(current_ammobox, "nextbox", false))
   {
-    int NextBoxRnd;
-    NextBoxRnd = GetRandomInt(1, 32);
-    
-    switch (NextBoxRnd)
-    {
-      case 1:current_ammobox = "firebox";
-      case 2:current_ammobox = "vomitbox";
-      case 3:current_ammobox = "expiredbox";
-      case 4:current_ammobox = "laserbox";
-      case 5:current_ammobox = "medbox";
-      case 6:current_ammobox = "tankbox";
-      case 7:current_ammobox = "witchbox";
-      case 8:current_ammobox = "panicbox";
-      case 9:current_ammobox = "freezebox";
-      case 10:
-      {
-        if (l4d2_ammochance_bloodbox.IntValue > 0)current_ammobox = "bloodbox";
-        else current_ammobox = "firebox";
-      }
-      case 11:
-      {
-        if (g_iHardLevel < 3)current_ammobox = "hardbox";
-        else current_ammobox = "bridebox";
-      }
-      case 12:current_ammobox = "healbox";
-      case 13:current_ammobox = "tankbox";
-      case 14:current_ammobox = "explosionbox";
-      case 15:current_ammobox = "multiplebox";
-      case 16:current_ammobox = "bingobox";
-      case 17:current_ammobox = "firebox";
-      case 18:current_ammobox = "vomitbox";
-      case 19:
-      {
-        if (l4d2_ammochance_realismbox.IntValue > 0)current_ammobox = "realismbox";
-        else current_ammobox = "meteorbox";
-      }
-      case 20:current_ammobox = "medbox";
-      case 21:current_ammobox = "laserbox";
-      case 22:current_ammobox = "witchbox";
-      case 23:current_ammobox = "panicbox";
-      case 24:current_ammobox = "freezebox";
-      case 25:current_ammobox = "bridebox";
-      case 26:current_ammobox = "healbox";
-      case 27:
-      {
-        if (l4d2_ammochance_bossbox.IntValue > 0)current_ammobox = "bossbox";
-        else current_ammobox = "panicbox";
-      }
-      case 28:current_ammobox = "multiplebox";
-      case 29:current_ammobox = "barrelbox";
-      case 30:current_ammobox = "lifebox";
-      case 31:current_ammobox = "bingobox";
-      case 32:current_ammobox = "meteorbox";
-    }
+    PickNextBox(current_ammobox, sizeof(current_ammobox));
     char buffer[64];
     Format(buffer, 64, "nextbox (%s)!", current_ammobox);
     AnnounceOpenBox(client, buffer);
